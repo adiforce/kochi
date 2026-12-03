@@ -421,6 +421,29 @@
     cursor:pointer;user-select:none;
   }
   .vinfo-btn:active{transform:scale(.96);}
+
+  /* ===== 📋 實際行程按鈕與面板 ===== */
+  .act-btn{
+    display:inline-flex;align-items:center;gap:3px;
+    margin-top:6px;margin-right:6px;padding:3px 10px;
+    font:700 .74rem/1.4 inherit;font-family:inherit;
+    color:#2f6aa3;background:#eef5fc;
+    border:1px dashed #8fb4d9;border-radius:999px;
+    cursor:pointer;user-select:none;
+  }
+  .act-btn:active{transform:scale(.96);}
+  .act-btn[aria-expanded="true"]{background:#dcebfa;border-style:solid;}
+  .act-panel{
+    display:none;margin:8px 0 0;padding:8px 12px;
+    background:#f3f8ff;border:1.5px dashed #c4d6ea;border-radius:12px;
+    font-size:.8rem;line-height:1.6;color:var(--brown);
+  }
+  .act-panel.open{display:block;}
+  .act-panel .act-title{font-weight:700;font-size:.74rem;color:#2f6aa3;margin-bottom:3px;}
+  .act-row{display:flex;gap:8px;padding:1px 0;}
+  .act-row .act-t{flex:0 0 3.3em;font-weight:700;color:#2f6aa3;font-variant-numeric:tabular-nums;}
+  .act-row.est .act-t{opacity:.7;}
+  .act-row.est .act-x::after{content:' ※推估';font-size:.7rem;opacity:.6;}
   .vsheet-overlay{
     position:fixed;inset:0;z-index:200;
     background:rgba(31,51,80,.38);
@@ -2274,8 +2297,151 @@ function initLocateNow(){
   });
 }
 
+
+// ===== 📋 實際行程：每個原本排的地方，按鈕展開「這段時間內實際去了哪」 =====
+// 格式：[日期, 時間, 內容, 是否推估]；依時間歸到「開始時間 ≤ 該時間」的最後一個原定行程
+const ACTUAL = [
+['2026-11-28','12:27','搭機場巴士進市區'],
+['2026-11-28','13:14','東橫INN 高知 入住'],
+['2026-11-28','13:28','全家 本町三丁目店'],
+['2026-11-28','13:48','ひろめ市場 明神丸（午餐）'],
+['2026-11-28','14:31','高知城 天守'],
+['2026-11-28','15:00','坂本龍馬誕生地',1],
+['2026-11-28','16:18','全家（寶可夢卡、咖啡）'],
+['2026-11-28','16:31','電車 はりまや橋 → 西高須'],
+['2026-11-28','17:12','お宝市場'],
+['2026-11-28','17:57','BOOKOFF 高須店'],
+['2026-11-28','18:20','OFF HOUSE 高須店'],
+['2026-11-28','18:35','LAWSON 知寄町店（唐吉訶德沒有收據，不確定有沒有逛）'],
+['2026-11-28','19:14','電車 知寄町三丁目 → 大橋通'],
+['2026-11-28','20:10','東京油組 土佐組（晚餐）'],
+['2026-11-28','21:25','全家 帯屋町店'],
+['2026-11-28','21:34','夾娃娃'],
+['2026-11-28','21:52','LAWSON 追手筋一丁目店'],
+['2026-11-28','22:11','全家 大橋通り店'],
+
+['2026-11-29','08:39','星巴克 帯屋町店'],
+['2026-11-29','08:51','日曜市：いも天'],
+['2026-11-29','09:20','日曜市：MASACASA TACOS'],
+['2026-11-29','10:08','改搭早一班的 MY遊バス（はりまや橋出發）',1],
+['2026-11-29','11:00','抵達桂浜',1],
+['2026-11-29','11:39','坂本龍馬記念館'],
+['2026-11-29','12:27','桂浜：龍馬像、紀念幣'],
+['2026-11-29','13:04','午餐：うみさち 桂浜本店（海のテラス）'],
+['2026-11-29','13:11','テンカフェ広場 冰淇淋'],
+['2026-11-29','14:04','牧野植物園'],
+['2026-11-29','15:09','竹林寺（名勝庭園）'],
+['2026-11-29','16:22','夾娃娃'],
+['2026-11-29','16:33','LAWSON デンテツターミナル店'],
+['2026-11-29','17:27','DAISO 帯屋町店'],
+['2026-11-29','18:07','LAWSON デンテツターミナル店'],
+['2026-11-29','18:10','電車去東工業前（南國方向）'],
+['2026-11-29','19:18','TSUTAYA 南国店（一番賞）'],
+['2026-11-29','20:25','駿河屋 高知南国店'],
+['2026-11-29','20:42','LAWSON 南国篠原東泉店'],
+['2026-11-29','21:09','電車 東工業前 → 市區'],
+
+['2026-11-30','07:30','麥當勞 帯屋町店（早餐）'],
+['2026-11-30','08:12','Times 高知駅前店 取車'],
+['2026-11-30','09:00','名越屋沈下橋',1],
+['2026-11-30','10:30','抵達にこ淵，11:00 還在等陽光照到潭面',1],
+['2026-11-30','12:23','にこ淵 拍到仁淀ブルー，約 12:30 出發'],
+['2026-11-30','13:05','FamilyMart いの町吾北店（買午餐，車上吃）'],
+['2026-11-30','13:30','抵達安居渓谷 水晶淵',1],
+['2026-11-30','14:11','砂防ダム（沒去飛龍の滝）'],
+['2026-11-30','14:25','離開安居渓谷，開回市區',1],
+['2026-11-30','15:59','ENEOS 高知駅前 加油'],
+['2026-11-30','16:10','Times 還車',1],
+['2026-11-30','16:15','LAWSON 高知駅前店'],
+['2026-11-30','16:34','Kiosk 銘品館（JR 高知站內）'],
+['2026-11-30','17:15','イオンモール高知：無印良品'],
+['2026-11-30','17:33','イオンモール高知：Village Vanguard'],
+['2026-11-30','18:13','イオンモール高知：GU'],
+['2026-11-30','18:34','轉蛋'],
+['2026-11-30','19:44','イオンモール高知：DAISO'],
+['2026-11-30','19:56','チョンマゲ飯店（晚餐）'],
+['2026-11-30','20:31','夾娃娃'],
+['2026-11-30','20:50','Hobby Zone 高知店'],
+['2026-11-30','21:27','イオン高知店（超市）'],
+
+['2026-12-01','09:45','メフィストフェレス（早餐）'],
+['2026-12-01','11:26','mont-bell 高知店'],
+['2026-12-01','12:45','マツモトキヨシ 帯屋町店（免稅）'],
+['2026-12-01','12:52','鰻HASHIMOTO 入座（午餐，13:43 結帳）'],
+['2026-12-01','14:04','買路面電車市區一日券'],
+['2026-12-01','14:10','搭公車去 BOOKOFF（上錯車繞遠）'],
+['2026-12-01','15:41','BOOKOFF 高知インター店'],
+['2026-12-01','16:13','公車回市區'],
+['2026-12-01','16:43','麥當勞 帯屋町店'],
+['2026-12-01','17:16','高知大丸'],
+['2026-12-01','18:53','BOOKOFF 高知高須店'],
+['2026-12-01','19:32','SUNNY MART 高須店'],
+['2026-12-01','20:24','屋台安兵衛（排隊，20:43 付款）'],
+['2026-12-01','20:56','LAWSON 高知駅前店'],
+['2026-12-01','21:11','LAWSON はりまや町三丁目店'],
+['2026-12-01','21:17','7-Eleven はりまや町3丁目店'],
+['2026-12-01','21:51','7-Eleven 高知城前店（TORORI 芒果）'],
+['2026-12-01','21:52','7-Eleven 高知城前店（GODIVA 大福）'],
+
+['2026-12-02','08:33','RIN BELL 早餐（內用）'],
+['2026-12-02','08:54','RIN BELL 外帶菓子パン'],
+['2026-12-02','10:22','はりまや橋 買機場巴士票，約 10:35 發車',1],
+['2026-12-02','11:14','アグリファーム高知（機場）'],
+['2026-12-02','12:07','高知空港ビル 売店（ビッグサン）'],
+['2026-12-02','13:38','販賣機 橘子凍飲'],
+];
+
+function initActual(){
+  const byDate = {};
+  ACTUAL.forEach(r => { (byDate[r[0]] = byDate[r[0]] || []).push({ t: r[1], x: r[2], est: !!r[3] }); });
+  document.querySelectorAll('.timeline').forEach(tl => {
+    const stops = Array.from(tl.querySelectorAll(':scope > .stop[data-date][data-start]'))
+      .sort((a, b) => a.dataset.start.localeCompare(b.dataset.start));
+    if(!stops.length) return;
+    const items = byDate[stops[0].dataset.date] || [];
+    const buckets = new Map(stops.map(el => [el, []]));
+    items.forEach(it => {
+      let host = stops[0];
+      stops.forEach(el => { if(el.dataset.start <= it.t) host = el; });
+      buckets.get(host).push(it);
+    });
+    stops.forEach(el => {
+      const list = buckets.get(el);
+      const stopMain = el.querySelector('.stop-main');
+      if(!list.length || !stopMain || stopMain.querySelector('.act-btn')) return;
+      list.sort((a, b) => a.t.localeCompare(b.t));
+      const panel = document.createElement('div');
+      panel.className = 'act-panel';
+      const title = document.createElement('div');
+      title.className = 'act-title';
+      title.textContent = '📋 這段時間實際去了';
+      panel.appendChild(title);
+      list.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'act-row' + (it.est ? ' est' : '');
+        const t = document.createElement('span'); t.className = 'act-t'; t.textContent = it.t;
+        const x = document.createElement('span'); x.className = 'act-x'; x.textContent = it.x;
+        row.appendChild(t); row.appendChild(x);
+        panel.appendChild(row);
+      });
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'act-btn';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = '📋 實際行程（' + list.length + '）';
+      btn.addEventListener('click', () => {
+        const open = panel.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      stopMain.appendChild(btn);
+      el.querySelector('.stop-top').after(panel);
+    });
+  });
+}
+
 initLocateNow();
 initScheduleLabels();
+initActual();
 updateActiveStops();
 setInterval(updateActiveStops, 60000);
 
